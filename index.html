@@ -146,7 +146,7 @@ const areaOf=g=>d3.sum(g.ps,p=>d3.geoArea(feat(p.g)));
 function cell(s,g,x,y,w,h,fill){box(s,x,y,w,h,'#fff',{'stroke-width':.8});const P2=Math.min(w,h)*.12,
  pr=d3.geoMercator().fitExtent([[x+P2,y+P2],[x+w-P2,y+h-P2-12]],coll(g.ps));shape(s,g.ps,d3.geoPath(pr),fill,1);
  if($('dots').checked)g.pts.filter(p=>p.t==3).forEach(p=>mark(s,...pr(p.e[0]),3,5));scaleBar(s,pr,x+5,y+h-7,w*.3);
- if(g.zoom){const m=Math.min(w,h)*.4;enclaveBox(s,g,pr,x+w-m-3,y+h-m-3,m,fill)}}
+ if(g.zoom){const m=Math.min(w,h)*.4;enclaveBox(s,{...g,zoomName:""},pr,x+w-m-3,y+h-m-3,m,fill)}}
 function block(s,c,x,y,w,h){const G=clusters(c).sort((a,b)=>areaOf(b)-areaOf(a));box(s,x,y,w,h);text(s,x+10,y+20,nameOf(c),c=='PD'||c=='MA'?12:15,{'font-weight':'bold'});
  if(!G.length)return;const [main,...rest]=G,m=rest.length,X=x+8,Y=y+30,iw=w-16,ih=h-38;
  if(!m)return cell(s,main,X,Y,iw,ih,P[c][1]);
