@@ -25,8 +25,8 @@ footer{text-align:center;padding:14px;background:#173d22;color:#fff;border-top:4
 <label><input type="checkbox" id="labels" checked> Labels</label>
 <label><input type="checkbox" id="stamp" checked> MINFO stamp</label>
 <label><input type="checkbox" id="dots" checked> Marker dots</label>
-<button id="reset">Reset label positions</button>
-<p>On the division composite, drag a label to move it. Click a marker to change its tier.</p>
+<button id="reset">Reset positions</button>
+<p>Drag the small zoom boxes on either composite to move them. On the division composite, you can also drag labels and click a marker to change its tier.</p>
 <hr><label>Raster scale <select id="scale"><option>2</option><option selected>3</option></select></label>
 <label>PDF page <select id="paper"><option value="a4">A4</option><option value="letter">Letter</option></select> <select id="ori"><option value="l">Landscape</option><option value="p">Portrait</option></select></label>
 <button data-x="png">PNG</button><button data-x="jpeg">JPG</button><button data-x="svg">SVG</button><button data-x="pdf">PDF</button>
@@ -122,10 +122,16 @@ function scaleBar(s,pr,x,y,max){
  const a=pr.invert([x,y]),b=[a[0]+.001,a[1]],ppk=Math.abs(pr(b)[0]-pr(a)[0])/(d3.geoDistance(a,b)*6371),lim=max/ppk,m=10**Math.floor(Math.log10(lim)),km=m*(lim>=5*m?5:lim>=2*m?2:1),w=km*ppk;
  line(s,x,y,x+w,y);line(s,x,y-4,x,y+4);line(s,x+w,y-4,x+w,y+4);
  text(s,x+w+5,y+4,km<1?`${+(km*1000).toPrecision(1)} m`:`${km} km`,10,{stroke:'#fff','stroke-width':3,'paint-order':'stroke'})}
+// Dragged offsets of the small zoom boxes, kept separately for each composite
+const boxOff={};
 function enclaveBox(s,g,pr,x,y,m,fill){
- const [u,v]=pr(d3.geoCentroid(feat(g.zoom.g))),z=d3.geoMercator().fitExtent([[x+m*.2,y+m*.25],[x+m*.8,y+m*.75]],coll([g.zoom])),f=Math.max(9,Math.min(14,m*.09));
- line(s,u,v,x,y);box(s,x,y,m,m);shape(s,[g.zoom],d3.geoPath(z),fill);text(s,x+5,y+f+3,g.zoomName,f,{'font-weight':'bold'});
- scaleBar(s,z,x+6,y+m-7,m*.3)}
+ const [u,v]=pr(d3.geoCentroid(feat(g.zoom.g))),z=d3.geoMercator().fitExtent([[x+m*.2,y+m*.25],[x+m*.8,y+m*.75]],coll([g.zoom])),o=boxOff[mode+':'+g.zoom.n]??=[0,0];
+ const ln=line(s,u,v,x,y).attr('class','zline'),b=s.append('g').attr('class','zbox').style('cursor','move').style('touch-action','none');
+ box(b,x,y,m,m);shape(b,[g.zoom],d3.geoPath(z),fill);scaleBar(b,z,x+6,y+m-7,m*.3);
+ const f=Math.max(9,Math.min(14,m*.09));if(g.zoomName&&$('labels').checked)text(b,x+5,y+f+3,g.zoomName,f,{'font-weight':'bold'});
+ const place=()=>{const X=x+o[0],Y=y+o[1];b.attr('transform',`translate(${o[0]},${o[1]})`);ln.attr('x2',Math.max(X,Math.min(u,X+m))).attr('y2',Math.max(Y,Math.min(v,Y+m)))};
+ b.call(d3.drag().container(s.node()).on('start',()=>{ln.raise();b.raise()}).on('drag',ev=>{o[0]=Math.max(-x,Math.min(W-m-x,o[0]+ev.dx));o[1]=Math.max(-y,Math.min(H-m-y,o[1]+ev.dy));place()}));
+ place()}
 function panel(s,g,x,y,w,h,head,fill){
  box(s,x,y,w,h);const small=w<300;
  wrap(s,x+8,y+17,head,Math.floor(w/(small?6.8:8)),small?11:13,{'font-weight':'bold'});
@@ -146,7 +152,7 @@ const areaOf=g=>d3.sum(g.ps,p=>d3.geoArea(feat(p.g)));
 function cell(s,g,x,y,w,h,fill){box(s,x,y,w,h,'#fff',{'stroke-width':.8});const P2=Math.min(w,h)*.12,
  pr=d3.geoMercator().fitExtent([[x+P2,y+P2],[x+w-P2,y+h-P2-12]],coll(g.ps));shape(s,g.ps,d3.geoPath(pr),fill,1);
  if($('dots').checked)g.pts.filter(p=>p.t==3).forEach(p=>mark(s,...pr(p.e[0]),3,5));scaleBar(s,pr,x+5,y+h-7,w*.3);
- if(g.zoom){const m=Math.min(w,h)*.4;enclaveBox(s,{...g,zoomName:""},pr,x+w-m-3,y+h-m-3,m,fill)}}
+ if(g.zoom){const m=Math.min(w,h)*.4;enclaveBox(s,{...g,zoomName:''},pr,x+w-m-3,y+h-m-3,m,fill)}}
 function block(s,c,x,y,w,h){const G=clusters(c).sort((a,b)=>areaOf(b)-areaOf(a));box(s,x,y,w,h);text(s,x+10,y+20,nameOf(c),c=='PD'||c=='MA'?12:15,{'font-weight':'bold'});
  if(!G.length)return;const [main,...rest]=G,m=rest.length,X=x+8,Y=y+30,iw=w-16,ih=h-38;
  if(!m)return cell(s,main,X,Y,iw,ih,P[c][1]);
@@ -203,7 +209,7 @@ function provincial(s){
 function draw(){
  d3.selectAll('#modes button').classed('on',function(){return +this.dataset.m==mode});
  H=1000;W=1400;const s=d3.select('#stage').html('').append('svg').attr('xmlns','http://www.w3.org/2000/svg');
- [globe,national,provincial][mode-1](s);s.attr('viewBox',`0 0 ${W} ${H}`).attr('width',W).attr('height',H);
+ [globe,national,provincial][mode-1](s);s.selectAll('.zline,.zbox').raise();s.attr('viewBox',`0 0 ${W} ${H}`).attr('width',W).attr('height',H);
 }
 
 /* Images */
@@ -221,7 +227,7 @@ async function fetchArt(k){const id=IDS[k];setArt(k,srcs(id)[1]);
 /* Controls */
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=+b.dataset.m;draw()});
 ['prov','labels','stamp','dots'].forEach(i=>$(i).onchange=draw);
-$('reset').onclick=()=>{D.pts.forEach(p=>delete p.off);draw()};
+$('reset').onclick=()=>{D.pts.forEach(p=>delete p.off);Object.keys(boxOff).forEach(k=>delete boxOff[k]);draw()};
 /* Export */
 const save=(url,name)=>{const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)};
 document.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{let svg,msg='Export ready.';try{
